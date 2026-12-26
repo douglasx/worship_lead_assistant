@@ -539,7 +539,11 @@
 
         <div class="source-toggle">
           <label>
-            <input type="radio" name="ytSource" value="transcript" checked />
+            <input type="radio" name="ytSource" value="auto" checked />
+            <span data-i18n="autoLabel">Auto (description + captions)</span>
+          </label>
+          <label>
+            <input type="radio" name="ytSource" value="transcript" />
             <span data-i18n="transcriptLabel">Transcript (captions)</span>
           </label>
           <label>
@@ -547,7 +551,7 @@
             <span data-i18n="descriptionLabel">Description (lyrics pasted in description)</span>
           </label>
         </div>
-        <p class="hint" id="ytHint" data-i18n="hintTranscript">Uses auto-generated or manual captions. Best when the video has accurate subtitles.</p>
+        <p class="hint" id="ytHint" data-i18n="hintAuto">Reads both the video description and the captions, and uses the description when it has the lyrics.</p>
 
         <div class="controls">
           <div class="control">
@@ -625,6 +629,10 @@
           ytStatusInit:     'Enter YouTube URLs above.',
           ytPlaceholder:    'https://www.youtube.com/watch?v=\nhttps://youtu.be/...',
           ytMultiHint:      'One URL per line — all songs will be combined into a single PowerPoint.',
+          autoLabel:        'Auto (description + captions)',
+          hintAuto:         'Reads both the video description and the captions, and uses the description when it has the lyrics.',
+          fetchingAuto:     'Reading description and captions and analyzing with Claude…',
+          ytDescriptionUnavailable: 'Done! Download started. At least one video description could not be read, so only its captions were used. Please check the lyrics.',
           transcriptLabel:  'Transcript (captions)',
           descriptionLabel: 'Description (lyrics pasted in description)',
           hintTranscript:   'Uses auto-generated or manual captions. Best when the video has accurate subtitles.',
@@ -673,6 +681,10 @@
           ytStatusInit:     '請在上方輸入 YouTube 連結。',
           ytPlaceholder:    'https://www.youtube.com/watch?v=\nhttps://youtu.be/...',
           ytMultiHint:      '每行一個連結，所有歌曲將合併為一份 PowerPoint。',
+          autoLabel:        '自動（影片說明＋字幕）',
+          hintAuto:         '同時讀取影片說明與字幕；若說明欄有歌詞，會優先採用。',
+          fetchingAuto:     '讀取說明與字幕並以 Claude 分析中⋯',
+          ytDescriptionUnavailable: '完成！已開始下載。至少有一部影片的說明無法讀取，僅使用字幕，請檢查歌詞。',
           transcriptLabel:  '字幕（自動生成）',
           descriptionLabel: '影片說明（歌詞貼於說明欄）',
           hintTranscript:   '使用自動生成或手動添加的字幕，適合有準確字幕的影片。',
@@ -721,6 +733,10 @@
           ytStatusInit:     '请在上方输入 YouTube 链接。',
           ytPlaceholder:    'https://www.youtube.com/watch?v=\nhttps://youtu.be/...',
           ytMultiHint:      '每行一个链接，所有歌曲将合并为一份 PowerPoint。',
+          autoLabel:        '自动（视频说明＋字幕）',
+          hintAuto:         '同时读取视频说明与字幕；若说明栏有歌词，会优先采用。',
+          fetchingAuto:     '读取说明与字幕并以 Claude 分析中⋯',
+          ytDescriptionUnavailable: '完成！已开始下载。至少有一个视频的说明无法读取，仅使用字幕，请检查歌词。',
           transcriptLabel:  '字幕（自动生成）',
           descriptionLabel: '视频说明（歌词贴于说明栏）',
           hintTranscript:   '使用自动生成或手动添加的字幕，适合有准确字幕的视频。',
@@ -748,6 +764,12 @@
           recError:         (msg) => `错误：${msg}`,
           recOf:            (n) => `前 ${n} 首诗歌推荐`,
         },
+      };
+
+      const YT_SOURCE_TEXT = {
+        auto:        { hint: 'hintAuto',        fetching: 'fetchingAuto' },
+        transcript:  { hint: 'hintTranscript',  fetching: 'fetchingTranscript' },
+        description: { hint: 'hintDescription', fetching: 'fetchingDescription' },
       };
 
       let currentLang = 'zh';
@@ -781,7 +803,7 @@
 
         // Update hint based on current source selection
         const src = document.querySelector('input[name="ytSource"]:checked').value;
-        document.getElementById('ytHint').textContent = t(src === 'description' ? 'hintDescription' : 'hintTranscript');
+        document.getElementById('ytHint').textContent = t(YT_SOURCE_TEXT[src].hint);
       }
 
       document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -890,7 +912,7 @@
 
       document.querySelectorAll('input[name="ytSource"]').forEach((radio) => {
         radio.addEventListener('change', () => {
-          ytHint.textContent = t(radio.value === 'description' ? 'hintDescription' : 'hintTranscript');
+          ytHint.textContent = t(YT_SOURCE_TEXT[radio.value].hint);
         });
       });
 
@@ -901,7 +923,7 @@
         if (!urlsText) { ytStatus.textContent = t('noUrl'); return; }
 
         const source = document.querySelector('input[name="ytSource"]:checked').value;
-        const statusMsg = source === 'description' ? t('fetchingDescription') : t('fetchingTranscript');
+        const statusMsg = t(YT_SOURCE_TEXT[source].fetching);
 
         convertYtBtn.disabled = true;
         ytStatus.dataset.busy = 'true';
@@ -945,7 +967,8 @@
           link.remove();
           URL.revokeObjectURL(url);
 
-          statusEl.textContent = t('done');
+          const descriptionUnavailable = response.headers.get('X-YouTube-Description-Unavailable') === 'true';
+          statusEl.textContent = t(descriptionUnavailable ? 'ytDescriptionUnavailable' : 'done');
           return {
             pdfFallbackUsed: options.checkPdfFallback === true &&
               (response.headers.get('X-PDF-Fallback-Used') || '').toLowerCase() === 'true',

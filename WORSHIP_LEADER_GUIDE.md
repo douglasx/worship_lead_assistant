@@ -52,7 +52,8 @@ Use this when lyrics are available through a YouTube video (e.g. official lyric 
 
    | Source | When to use |
    |---|---|
-   | **Transcript (captions)** | The video has auto-generated or manual subtitles. Try this first. |
+   | **Auto (description + captions)** | Try this first. The tool reads both, and uses the description when it has the lyrics. |
+   | **Transcript (captions)** | The captions are accurate and you want to use them first. |
    | **Description (lyrics in description)** | The full lyrics are pasted in the video's description field. Use this if captions are inaccurate or missing. |
 
 3. **Adjust the settings** *(same as PDF tab)*
@@ -108,7 +109,7 @@ You can open the `.pptx` in Microsoft PowerPoint or Google Slides and edit it fu
 - **Plan your set list first:** Use the Song Recommender to pick songs, then convert them to slides with PDF Upload or YouTube URL — all in one session.
 - **Multiple songs in one deck:** Add all the songs for your service in one go. The output will be a single PowerPoint with all songs in order, ready to present.
 - **PDF quality matters:** Clearer, text-based PDFs (not blurry scans) give the best results.
-- **No captions on YouTube?** Switch to the **Description** source if the song's lyrics are pasted in the video description.
+- **No captions on YouTube?** The **Auto** source still works if the song's lyrics are pasted in the video description.
 - **Chinese songs:** The tool supports Traditional Chinese, Simplified Chinese, and bilingual (English + Chinese) sheets.
 - **Too many lines per slide?** Reduce "Lines per slide" to 2–3 for songs with long lines or small screen situations.
 - **Song Recommender gives no results?** Try rephrasing with more specific theological keywords (e.g. "forgiveness", "Holy Spirit", "resurrection") or paste a fuller passage of Scripture.
@@ -119,7 +120,7 @@ You can open the `.pptx` in Microsoft PowerPoint or Google Slides and edit it fu
 
 | Problem | What to try |
 |---|---|
-| "No transcript available" error | Switch from **Transcript** to **Description**, or use a PDF instead |
+| "Could not read any text" or "No lyrics were found" error | Try another video of the same song, or use a PDF instead |
 | Chords or metadata appear in slides | The AI usually removes these automatically; if not, edit the slides manually in PowerPoint |
 | Download did not start | Check that your browser is not blocking pop-ups or downloads |
 | Conversion takes a long time | Large PDFs (many pages) or multiple songs take longer — please wait up to 2 minutes |

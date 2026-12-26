@@ -41,9 +41,9 @@ The output format follows your church slide style guide so the deck is usable im
 
 - Accepts one or multiple YouTube URLs (one per line).
 - Supports extraction source modes:
+	- auto (default): reads both, and prefers the description when it has the lyrics
 	- transcript/captions
 	- description text
-	- auto fallback (backend-supported)
 - Structures lyrics into worship sections and outputs one formatted PPTX.
 
 ### Song Recommender
@@ -171,7 +171,7 @@ Open:
 
 1. Open the `YouTube URL` tab.
 2. Paste one URL per line.
-3. Choose source mode (Transcript or Description).
+3. Choose source mode (Auto, Transcript or Description).
 4. Set formatting options.
 5. Click `Convert to PowerPoint`.
 
@@ -213,7 +213,7 @@ Convert one or more YouTube URLs into styled lyric PPTX.
 Form fields:
 
 - `urls` (required, one URL per line)
-- `source` (`transcript|description|auto`)
+- `source` (`auto|transcript|description`, default `auto`)
 - `lines_per_slide`
 - `font_size`
 - `vocal_part`
@@ -284,7 +284,7 @@ uvicorn app.main:app --host 0.0.0.0 --port $PORT
 
 ### 4) YouTube extraction fails
 
-- Try switching Transcript <-> Description mode.
+- Try switching Transcript or Description mode instead of Auto.
 - Some videos require cookies; set one of:
 	- `YTDLP_COOKIE_FILE`
 	- `YTDLP_COOKIES_FROM_BROWSER`
