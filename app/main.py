@@ -34,6 +34,11 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 _claude = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from env
 
+_CLAUDE_MODEL = "claude-sonnet-5-6"
+_CLAUDE_EFFORT = "medium"
+# Thinking is always on for this model and counts toward the limit, so leave room for it.
+_CLAUDE_MAX_TOKENS = 16000
+
 # Slide style defaults (based on worship_slide_style_guide.md)
 _FONT_EN = "Open Sans"
 _FONT_ZH = "Noto Sans SC"
@@ -337,14 +342,13 @@ Instructions:
   ]
 }}"""
 
-    response = _claude.messages.create(
-        model="claude-opus-4-6",
-        max_tokens=2048,
-        messages=[{"role": "user", "content": prompt}],
-    )
+    try:
+        response_text = _ask_claude(prompt)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=f"Could not get recommendations: {exc}") from exc
 
     try:
-        result = _parse_claude_json(response.content[0].text)
+        result = _parse_claude_json(response_text)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to parse Claude response: {exc}") from exc
 
@@ -389,12 +393,7 @@ def _extract_lyrics_from_pdf(pdf_bytes: bytes) -> dict:
     content.append({"type": "text", "text": _PDF_EXTRACTION_PROMPT})
 
     try:
-        response = _claude.messages.create(
-            model="claude-opus-4-6",
-            max_tokens=4096,
-            messages=[{"role": "user", "content": content}],
-        )
-        result = _parse_claude_json(response.content[0].text)
+        result = _parse_claude_json(_ask_claude(content))
         result["_used_local_fallback"] = False
         return result
     except Exception as exc:
@@ -414,6 +413,8 @@ def _extract_lyrics_from_pdf(pdf_bytes: bytes) -> dict:
 
 
 def _is_content_filter_error(exc: Exception) -> bool:
+    if isinstance(exc, ContentFilteredError):
+        return True
     text = str(exc).lower()
     markers = [
         "content filtering policy",
@@ -863,15 +864,27 @@ def _parse_labeled_sections(description: str) -> list[dict]:
 
 def _structure_transcript_with_claude(transcript_text: str) -> dict:
     """Ask Claude to clean and structure raw transcript text into labeled song sections."""
+    return _parse_claude_json(_ask_claude(_TRANSCRIPT_STRUCTURING_PROMPT + transcript_text))
+
+
+def _ask_claude(content: str | list[dict]) -> str:
+    """Send one user message to Claude and return the text of its reply."""
     response = _claude.messages.create(
-        model="claude-opus-4-6",
-        max_tokens=4096,
-        messages=[{
-            "role": "user",
-            "content": _TRANSCRIPT_STRUCTURING_PROMPT + transcript_text,
-        }],
+        model=_CLAUDE_MODEL,
+        max_tokens=_CLAUDE_MAX_TOKENS,
+        output_config={"effort": _CLAUDE_EFFORT},
+        messages=[{"role": "user", "content": content}],
     )
-    return _parse_claude_json(response.content[0].text)
+    if response.stop_reason == "refusal":
+        raise ContentFilteredError("Claude declined to process this content")
+    if response.stop_reason == "max_tokens":
+        raise ValueError("Claude's response was cut off before it finished")
+
+    # The reply can start with thinking blocks, so select text blocks by type.
+    text = "".join(block.text for block in response.content if block.type == "text")
+    if not text.strip():
+        raise ValueError("Claude returned an empty response")
+    return text
 
 
 def _parse_claude_json(text: str) -> dict:
