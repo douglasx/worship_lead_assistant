@@ -134,7 +134,11 @@
               <tbody></tbody>
             </table>
           </div>
-          <p class="row no-print"><button type="button" id="showAll" data-i18n="showAll"></button></p>
+          <p class="row no-print">
+            <button type="button" id="showAll" data-i18n="showAll"></button>
+            <button type="button" id="suggestStyles" data-i18n="suggestStyles"></button>
+            <span id="stylesStatus" class="muted" role="status"></span>
+          </p>
         </section>
 
         <section class="no-print">
@@ -166,6 +170,8 @@
           song: 'Song', times: 'Dates sung', lastSung: 'Last sung', style: 'Style',
           classical: 'Classical', modern: 'Modern', undecided: 'Not decided',
           showAll: 'Show all songs',
+          suggestStyles: 'Label undecided songs with Claude', suggesting: 'Asking Claude, about a minute…',
+          labelled: (n) => `${n} songs labelled. Please correct any that look wrong.`,
           counted: (songs, services) => `${songs} songs across ${services} service dates.`,
           empty: 'No songs yet. Import the spreadsheet below to start.',
           similar: 'Possible duplicates',
@@ -185,6 +191,8 @@
           song: '詩歌', times: '唱過次數', lastSung: '最近一次', style: '類別',
           classical: '傳統', modern: '現代', undecided: '未定',
           showAll: '顯示全部詩歌',
+          suggestStyles: '請 Claude 標示未定的詩歌', suggesting: '正在詢問 Claude，約需一分鐘…',
+          labelled: (n) => `已標示 ${n} 首，請更正不對的類別。`,
           counted: (songs, services) => `共 ${songs} 首詩歌，${services} 次聚會。`,
           empty: '還沒有詩歌，請先在下方匯入表格。',
           similar: '可能重複的詩歌',
@@ -204,6 +212,8 @@
           song: '诗歌', times: '唱过次数', lastSung: '最近一次', style: '类别',
           classical: '传统', modern: '现代', undecided: '未定',
           showAll: '显示全部诗歌',
+          suggestStyles: '请 Claude 标示未定的诗歌', suggesting: '正在询问 Claude，约需一分钟…',
+          labelled: (n) => `已标示 ${n} 首，请更正不对的类别。`,
           counted: (songs, services) => `共 ${songs} 首诗歌，${services} 次聚会。`,
           empty: '还没有诗歌，请先在下方导入表格。',
           similar: '可能重复的诗歌',
@@ -390,6 +400,21 @@
       $('styleFilter').addEventListener('change', renderMostSung);
       $('range').addEventListener('submit', (event) => event.preventDefault());
       $('showAll').addEventListener('click', () => { showAll = true; renderMostSung(); });
+
+      $('suggestStyles').addEventListener('click', async () => {
+        $('suggestStyles').disabled = true;
+        $('stylesStatus').className = 'muted';
+        $('stylesStatus').textContent = t('suggesting');
+        try {
+          const { labelled } = await api('/api/admin/suggest-styles', { method: 'POST' });
+          $('stylesStatus').textContent = t('labelled', labelled);
+          await loadMostSung();
+        } catch (err) {
+          fail('stylesStatus', err);
+        } finally {
+          $('suggestStyles').disabled = false;
+        }
+      });
 
       $('signIn').addEventListener('submit', async (event) => {
         event.preventDefault();

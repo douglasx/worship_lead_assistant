@@ -137,6 +137,43 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(self.songs("主你真的")[0]["style"], "classical")
             self.do_import()
 
+    def recommend(self, answer, **request):
+        with patch.object(main, "_ask_claude", return_value=answer) as ask:
+            resp = self.client.post("/api/recommend-songs", json={"message": "約翰一書 4", **request})
+        return resp, ask.call_args.args[0] if ask.called else ""
+
+    def test_recommendations_come_from_the_library(self):
+        self.sign_in()
+        self.do_import()
+        answer = '{"recommendations": [{"number": 2, "reason": "a"}, {"number": 2}, {"number": 99}]}'
+        resp, prompt = self.recommend(answer)
+        self.assertIn("奇異恩典 |  |", prompt)
+        self.assertIn("約翰一書 4:7-21 活出愛 彼此相愛", prompt)
+        found = resp.json()["recommendations"]
+        self.assertEqual([(s["title"], s["reason"]) for s in found], [("奇異恩典", "a")])
+        self.assertEqual(found[0]["last_sung"], "2026-01-04")
+        self.assertEqual(self.recommend("sorry")[0].status_code, 502)
+
+    def test_style_labels_fill_gaps_and_filter_recommendations(self):
+        self.sign_in()
+        self.do_import()
+        self.assertEqual(self.recommend("{}", style="classical")[0].status_code, 404)
+        first = library.song_catalog()[0]
+        self.client.put(f"/api/admin/songs/{first['id']}", json={"title": "我的", "style": "modern"})
+        # The song an admin labelled is not offered to Claude again.
+        with patch.object(main, "_ask_claude", return_value='{"classical": [1, 9], "modern": []}') as ask:
+            result = self.client.post("/api/admin/suggest-styles").json()
+        self.assertNotIn("我的", ask.call_args.args[0])
+        self.assertEqual(result, {"labelled": 1})
+        prompt = self.recommend('{"recommendations": []}', style="classical")[1]
+        self.assertIn("1. 奇異恩典 | classical", prompt)
+        self.assertNotIn("我的", prompt)
+
+    def test_old_song_list_is_used_until_the_first_import(self):
+        resp, prompt = self.recommend('{"recommendations": [{"number": 1, "reason": "r"}]}')
+        self.assertEqual(len(resp.json()["recommendations"]), 1)
+        self.assertIn("\n193. ", prompt)
+
     def test_bad_workbook_changes_nothing(self):
         self.sign_in()
         self.do_import()
@@ -145,7 +182,8 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(len(self.songs()), 3)
 
     def test_only_the_admin_password_opens_admin_pages(self):
-        for call in (self.do_import, lambda: self.client.get("/api/admin/most-sung")):
+        for call in (self.do_import, lambda: self.client.get("/api/admin/most-sung"),
+                     lambda: self.client.post("/api/admin/suggest-styles")):
             self.assertEqual(call().status_code, 401)
         self.assertEqual(self.sign_in("wrong").status_code, 401)
         self.assertEqual(self.client.get("/api/library/songs").status_code, 200)
