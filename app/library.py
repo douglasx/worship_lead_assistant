@@ -22,6 +22,7 @@ from app.song_history import normalize, parse_workbook, title_key
 
 _MAX_WORKBOOK_BYTES = 10 * 1024 * 1024
 _SIMILAR = 0.8
+_SERMONS_PER_SONG = 3
 
 metadata = MetaData()
 
@@ -136,6 +137,43 @@ def song_history(song_id: int, engine: Engine = Depends(get_engine)) -> dict:
             .order_by(services.c.day.desc())
         ).mappings().all()
     return {**song, "services": [_service_json(row) for row in rows]}
+
+
+def song_catalog(style: str | None = None) -> list[dict]:
+    """List every song with its latest sermons, or nothing while there is no library."""
+    if not os.environ.get("DATABASE_URL"):
+        return []
+    query = (
+        select(songs, services)
+        .outerjoin(service_songs, service_songs.c.song_id == songs.c.id)
+        .outerjoin(services, services.c.day == service_songs.c.day)
+        .order_by(songs.c.id, services.c.day.desc())
+    )
+    if style:
+        query = query.where(songs.c.style == style)
+    catalog: dict[int, dict] = {}
+    with get_engine().connect() as conn:
+        for row in conn.execute(query).mappings():
+            song = catalog.setdefault(row["id"], {
+                "id": row["id"], "title": row["title"], "link": row["link"],
+                "style": row["style"], "last_sung": row["day"], "sermons": [],
+            })
+            sermon = [row["scripture"], row["sermon_title"], row["message"]]
+            if any(sermon) and len(song["sermons"]) < _SERMONS_PER_SONG:
+                song["sermons"].append(" ".join(filter(None, sermon)))
+    return list(catalog.values())
+
+
+def save_styles(styles: dict[int, str]) -> int:
+    """Label songs that have no style yet, and return how many were labelled."""
+    with get_engine().begin() as conn:
+        return sum(
+            conn.execute(
+                update(songs).where(songs.c.id == song_id, songs.c.style.is_(None))
+                .values(style=style)
+            ).rowcount
+            for song_id, style in styles.items()
+        )
 
 
 def _service_json(row) -> dict:

@@ -297,6 +297,7 @@
         margin-top: 14px;
       }
 
+      .count-row { flex-wrap: wrap; }
       .count-row label { color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
 
       .count-row input {
@@ -397,7 +398,7 @@
         padding: 10px 12px;
       }
 
-      .count-row .lib-input { width: 220px; }
+      .count-row input.lib-input { width: 220px; }
       .lib-search { width: 100%; }
 
       .lib-song summary { cursor: pointer; list-style-position: inside; }
@@ -613,6 +614,12 @@
         <div class="count-row">
           <label for="recCount" data-i18n="recCountLabel">Number of songs:</label>
           <input id="recCount" type="number" min="1" max="15" value="7" />
+          <label for="recStyle" data-i18n="recStyle">Style:</label>
+          <select id="recStyle" class="lib-input">
+            <option value="" data-i18n="styleAll">All</option>
+            <option value="classical" data-i18n="styleClassical">Classical</option>
+            <option value="modern" data-i18n="styleModern">Modern</option>
+          </select>
         </div>
 
         <div class="actions">
@@ -643,6 +650,10 @@
       // ── i18n ───────────────────────────────────────────────────────────
       const STRINGS = {
         en: {
+          recStyle:         'Style:',
+          styleAll:         'All',
+          styleClassical:   'Classical',
+          styleModern:      'Modern',
           tabLibrary:       'Song Library',
           libPlaceholder:   'Search by title, sermon title, message or scripture',
           libPassword:      'Library password:',
@@ -707,6 +718,10 @@
           recOf:            (n) => `Top ${n} song recommendations`,
         },
         zh: {
+          recStyle:         '類別：',
+          styleAll:         '全部',
+          styleClassical:   '傳統',
+          styleModern:      '現代',
           tabLibrary:       '詩歌庫',
           libPlaceholder:   '輸入歌名、講道題目、信息或經文',
           libPassword:      '詩歌庫密碼：',
@@ -771,6 +786,10 @@
           recOf:            (n) => `前 ${n} 首詩歌推薦`,
         },
         'zh-Hans': {
+          recStyle:         '类别：',
+          styleAll:         '全部',
+          styleClassical:   '传统',
+          styleModern:      '现代',
           tabLibrary:       '诗歌库',
           libPlaceholder:   '输入歌名、讲道题目、信息或经文',
           libPassword:      '诗歌库密码：',
@@ -1079,7 +1098,9 @@
           const resp = await fetch('/api/recommend-songs', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message, count: parseInt(recCount.value, 10) || 7 }),
+            body: JSON.stringify({
+              message, count: parseInt(recCount.value, 10) || 7, style: document.getElementById('recStyle').value || null,
+            }),
           });
 
           if (!resp.ok) {
@@ -1098,20 +1119,23 @@
               const card = document.createElement('div');
               card.className = 'song-card';
 
-              const titleHtml = song.link
-                ? `<a href="${song.link}" target="_blank" rel="noopener">${song.title}</a>`
-                : song.title;
+              const header = card.appendChild(textEl('div', 'song-card-header', ''));
+              header.appendChild(textEl('span', 'song-rank', `#${idx + 1}`));
+              const title = header.appendChild(textEl('div', 'song-title', song.link ? '' : song.title));
+              if (song.link) {
+                const link = title.appendChild(textEl('a', '', song.title));
+                link.href = song.link;
+                link.target = '_blank';
+                link.rel = 'noopener';
+              }
 
-              const themeText = [song.theme, song.theme_translated].filter(Boolean).join(' · ');
-
-              card.innerHTML = `
-                <div class="song-card-header">
-                  <span class="song-rank">#${idx + 1}</span>
-                  <div class="song-title">${titleHtml}</div>
-                </div>
-                ${themeText ? `<div class="song-theme">${themeText}</div>` : ''}
-                ${song.reason ? `<div class="song-reason">${song.reason}</div>` : ''}
-              `;
+              const facts = [
+                song.style && t(song.style === 'classical' ? 'styleClassical' : 'styleModern'),
+                song.theme, song.theme_translated,
+                song.last_sung && t('libLastSung', song.last_sung),
+              ].filter(Boolean).join(' · ');
+              if (facts) card.appendChild(textEl('div', 'song-theme', facts));
+              if (song.reason) card.appendChild(textEl('div', 'song-reason', song.reason));
               songCards.appendChild(card);
             });
           }

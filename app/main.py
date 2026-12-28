@@ -9,13 +9,14 @@ import re
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import parse_qs, quote, urlparse
 
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).parents[1] / ".env")
 
 import anthropic
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -25,6 +26,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from app import access, library
+from app.song_history import title_key
 
 app = FastAPI(title="Worship Sheet to Slides")
 app.include_router(access.router)
@@ -158,17 +160,37 @@ def _load_songs() -> list[dict]:
     return [s for s in songs if s["title"]]
 
 
+def _recommendable_songs(style: str | None) -> list[dict]:
+    """Use the song library once it has songs, and the earlier song list until then."""
+    themes = {title_key(song["title"]): song for song in _load_songs()}
+    songs = library.song_catalog(style)
+    if not songs and not library.song_catalog():
+        songs = [] if style else [
+            {"title": s["title"], "link": s["link"], "style": None, "last_sung": None, "sermons": []}
+            for s in _load_songs()
+        ]
+    for song in songs:
+        known = themes.get(title_key(song["title"]), {})
+        song["theme"] = known.get("theme", "")
+        song["theme_translated"] = known.get("theme_translated", "")
+    return songs
+
+
 def _build_song_catalog(songs: list[dict]) -> str:
     lines = []
-    for i, s in enumerate(songs, 1):
-        theme_part = s["theme"] or s["theme_translated"]
-        lines.append(f"{i}. {s['title']} | {theme_part}")
+    for i, song in enumerate(songs, 1):
+        parts = [
+            song["title"], song["style"] or "",
+            song["theme"] or song["theme_translated"], "; ".join(song["sermons"]),
+        ]
+        lines.append(f"{i}. {' | '.join(parts)}".rstrip(" |"))
     return "\n".join(lines)
 
 
 class RecommendRequest(BaseModel):
     message: str
     count: int = 7
+    style: Literal["classical", "modern"] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -315,8 +337,8 @@ async def convert_youtube(
     )
 
 
-@app.post("/api/recommend-songs")
-async def recommend_songs(req: RecommendRequest) -> dict:
+@app.post("/api/recommend-songs", dependencies=[Depends(access.require_reader)])
+def recommend_songs(req: RecommendRequest) -> dict:
     """Return a ranked list of worship songs relevant to the given message or Bible verses."""
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="Please provide a message or Bible verses.")
@@ -324,57 +346,80 @@ async def recommend_songs(req: RecommendRequest) -> dict:
     count = max(1, min(req.count, 15))
 
     try:
-        songs = _load_songs()
+        songs = _recommendable_songs(req.style)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Could not load song database: {exc}") from exc
-
-    catalog = _build_song_catalog(songs)
-    song_index = {s["title"]: s for s in songs}
+        logger.exception("Could not load songs")
+        raise HTTPException(status_code=500, detail="Could not load the songs.") from exc
+    if not songs:
+        raise HTTPException(status_code=404, detail="No songs have this style yet.")
 
     prompt = f"""You are a worship leader assistant. Given a sermon message or Bible passage, \
 select the {count} most spiritually relevant worship songs from the catalog below.
 
-CATALOG (index. Title | Theme):
-{catalog}
+CATALOG (number. title | style | themes | sermons it was sung with, where known):
+{_build_song_catalog(songs)}
 
 SERMON / BIBLE PASSAGE:
 {req.message}
 
 Instructions:
-- Choose songs whose theme and spirit align with the message or passage.
+- Choose songs whose lyrics, theme and spirit align with the message or passage.
+- A past sermon on the same or a related passage is a strong sign that a song fits.
 - Rank them from most to least relevant.
-- For each song provide a brief reason (1-2 sentences) explaining why it fits.
-- Respond ONLY with valid JSON — no markdown fences, no extra text:
+- For each song provide a brief reason (1-2 sentences) explaining why it fits, in the language \
+of the message. If you do not know the song's lyrics, base the reason on the catalog only.
+- Respond ONLY with valid JSON, no markdown fences, no extra text:
 {{
   "recommendations": [
-    {{"title": "exact song title from catalog", "reason": "..."}}
+    {{"number": 12, "reason": "..."}}
   ]
 }}"""
 
+    recommendations = _ask_claude_for_json(prompt).get("recommendations", [])
+    picked = []
+    for rec in recommendations:
+        number = rec.get("number")
+        if isinstance(number, int) and 1 <= number <= len(songs):
+            song = songs[number - 1]
+            if song not in [p["song"] for p in picked]:
+                picked.append({"song": song, "reason": rec.get("reason", "")})
+    return {"recommendations": [{**p["song"], "reason": p["reason"]} for p in picked[:count]]}
+
+
+@app.post("/api/admin/suggest-styles", dependencies=[Depends(access.require_admin)])
+def suggest_styles() -> dict:
+    """Ask Claude to label the songs that have no style yet as classical or modern."""
+    songs = [song for song in library.song_catalog() if not song["style"]]
+    if not songs:
+        return {"labelled": 0}
+    titles = "\n".join(f"{i}. {song['title']}" for i, song in enumerate(songs, 1))
+    answer = _ask_claude_for_json(f"""Sort these church songs into classical and modern.
+
+- classical: a traditional hymn, including a new arrangement of one.
+- modern: any other song, such as contemporary worship.
+- Leave a song out when you do not recognize it.
+
+SONGS:
+{titles}
+
+Respond ONLY with valid JSON listing song numbers, no markdown fences, no extra text:
+{{"classical": [1], "modern": [2]}}""")
+    styles = {}
+    for style in ("classical", "modern"):
+        for number in answer.get(style, []):
+            if isinstance(number, int) and 1 <= number <= len(songs):
+                styles.setdefault(songs[number - 1]["id"], style)
+    return {"labelled": library.save_styles(styles)}
+
+
+def _ask_claude_for_json(prompt: str) -> dict:
     try:
-        response_text = _ask_claude(prompt)
+        answer = _parse_claude_json(_ask_claude(prompt))
     except ValueError as exc:
-        raise HTTPException(status_code=502, detail=f"Could not get recommendations: {exc}") from exc
-
-    try:
-        result = _parse_claude_json(response_text)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to parse Claude response: {exc}") from exc
-
-    # Enrich each recommendation with link and theme from the database
-    enriched = []
-    for rec in result.get("recommendations", []):
-        title = rec.get("title", "")
-        meta = song_index.get(title, {})
-        enriched.append({
-            "title": title,
-            "reason": rec.get("reason", ""),
-            "theme": meta.get("theme", ""),
-            "theme_translated": meta.get("theme_translated", ""),
-            "link": meta.get("link", ""),
-        })
-
-    return {"recommendations": enriched}
+        raise HTTPException(status_code=502, detail=f"Claude could not answer: {exc}") from exc
+    if not isinstance(answer, dict):
+        raise HTTPException(status_code=502, detail="Claude answered in an unexpected form.")
+    return answer
 
 
 # ---------------------------------------------------------------------------

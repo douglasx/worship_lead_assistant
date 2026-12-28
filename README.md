@@ -48,8 +48,9 @@ The output format follows your church slide style guide so the deck is usable im
 
 ### Song Recommender
 
+- Uses the song library once a spreadsheet has been imported, with each song's past sermons, and can
+  be limited to classical or modern songs; until then it uses `songs_database.xlsx`
 - Input sermon notes, message summary, or Bible passage.
-- Ranks relevant worship songs from `songs_database.xlsx`.
 - Returns reasoned recommendations with optional song links.
 
 ### Song Library
@@ -291,7 +292,7 @@ spreadsheet at `/admin`. Without them the rest of the app works as before.
 
 ## Troubleshooting
 
-### 1) `Could not load song database`
+### 1) `Could not load the songs`
 
 - Ensure `songs_database.xlsx` exists in project root.
 - Ensure `pandas` and `openpyxl` are installed.
