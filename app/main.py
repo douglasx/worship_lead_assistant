@@ -24,7 +24,11 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
+from app import access, library
+
 app = FastAPI(title="Worship Sheet to Slides")
+app.include_router(access.router)
+app.include_router(library.router)
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).parent
@@ -174,6 +178,11 @@ class RecommendRequest(BaseModel):
 @app.get("/", response_class=HTMLResponse)
 async def index() -> str:
     return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_page() -> str:
+    return (STATIC_DIR / "admin.html").read_text(encoding="utf-8")
 
 
 @app.post("/api/convert")

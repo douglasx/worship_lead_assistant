@@ -29,5 +29,8 @@ samples/
 *.tmp
 *.bak
 
+# Local song library
+*.db
+
 # Secrets
 .env
