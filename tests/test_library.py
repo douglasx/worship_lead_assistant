@@ -173,6 +173,7 @@ class LibraryTest(unittest.TestCase):
         resp, prompt = self.recommend('{"recommendations": [{"number": 1, "reason": "r"}]}')
         self.assertEqual(len(resp.json()["recommendations"]), 1)
         self.assertIn("\n193. ", prompt)
+        self.assertNotIn("nan", [value for song in main._load_songs() for value in song.values()])
 
     def test_bad_workbook_changes_nothing(self):
         self.sign_in()
