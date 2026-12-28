@@ -5,6 +5,7 @@ Set TEST_DATABASE_URL to run them on an empty Postgres database instead of SQLit
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -13,10 +14,12 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
 os.environ.setdefault("ANTHROPIC_API_KEY", "test-key")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import fitz
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
@@ -55,6 +58,21 @@ HISTORY = workbook(
         (datetime(2026, 1, 17), "盼望", "詩篇 84", None),
     ],
 )
+
+
+def pdf(text="sheet") -> bytes:
+    with fitz.open() as doc:
+        doc.new_page().insert_text((72, 72), text)
+        return doc.tobytes()
+
+
+def pack(entries, **files) -> bytes:
+    out = BytesIO()
+    with ZipFile(out, "w") as archive:
+        archive.writestr("sheets.json", json.dumps(entries))
+        for name, content in files.items():
+            archive.writestr(f"{name}.pdf", content)
+    return out.getvalue()
 
 
 class TitleKeyTest(unittest.TestCase):
@@ -175,6 +193,83 @@ class LibraryTest(unittest.TestCase):
         self.assertIn("\n193. ", prompt)
         self.assertNotIn("nan", [value for song in main._load_songs() for value in song.values()])
 
+    def upload(self, name, content):
+        return self.client.post("/api/admin/sheets", files={"file": (name, content)})
+
+    def sheet(self, title):
+        song = next(s for s in self.songs() if s["title"].startswith(title))
+        return song["sheet"], self.client.get(f"/api/library/songs/{song['id']}/sheet")
+
+    def test_song_sheets_open_from_the_song(self):
+        self.sign_in()
+        self.do_import()
+        grace, great = pdf("grace"), pdf("great")
+        entries = [
+            {"file": "a.pdf", "title": "奇异恩典"},
+            {"file": "b.pdf", "title": "主你真偉大", "admin_only": True, "note": "member copy"},
+            {"file": "b.pdf", "title": "別的歌"},
+        ]
+        resp = self.upload("pack.zip", pack(entries, a=grace, b=great))
+        self.assertEqual(resp.json(), {"saved": 2, "unmatched": ["別的歌"]})
+        listed = {s["title"]: s["sheet"] for s in self.client.get("/api/admin/most-sung").json()["songs"]}
+        self.assertEqual(listed["奇異恩典"], {"admin_only": False, "note": ""})
+        self.assertIsNone(listed["主袮真的偉大"])
+        self.assertEqual(self.sheet("主祢真偉大")[1].content, great)
+        self.do_import()  # keeps the sheets
+
+        self.client.delete("/api/access")
+        shown, resp = self.sheet("奇異恩典")
+        self.assertTrue(shown)
+        self.assertEqual((resp.content, resp.headers["content-type"]), (grace, "application/pdf"))
+        shown, resp = self.sheet("主祢真偉大")
+        self.assertEqual((shown, resp.status_code), (False, 404))
+        found = self.recommend('{"recommendations": [{"number": 1}, {"number": 2}]}')[0].json()
+        self.assertEqual([s["sheet"] for s in found["recommendations"]], [False, True])
+
+    def test_admin_decides_who_opens_a_sheet(self):
+        self.sign_in()
+        self.do_import()
+        path = f"/api/admin/songs/{self.songs('奇異恩典')[0]['id']}/sheet"
+        self.assertEqual(self.client.put(path, json={"admin_only": True}).status_code, 404)
+        restricted = pack([{"file": "a.pdf", "title": "奇異恩典", "admin_only": True}], a=pdf())
+        for expected in (False, True):  # the same sheet again keeps the admin's choice
+            self.assertEqual(self.upload("pack.zip", restricted).json()["saved"], 1)
+            self.client.delete("/api/access")
+            self.assertEqual(self.sheet("奇異恩典")[0], expected)
+            self.sign_in()
+            self.client.put(path, json={"admin_only": False})
+        replacement = pdf("new")
+        self.assertEqual(self.upload("奇異恩典.pdf", replacement).json()["saved"], 1)
+        self.assertEqual(self.sheet("奇異恩典")[1].content, replacement)
+        self.client.delete(path)
+        self.assertEqual(self.sheet("奇異恩典")[0], False)
+
+    def test_merged_songs_keep_one_sheet(self):
+        self.sign_in()
+        self.do_import()
+        ids = {s["title"]: s["id"] for s in self.songs()}
+        moved, kept = pdf("moved"), pdf("kept")
+        self.upload("奇異恩典.pdf", moved)
+        for title in ("奇異恩典", "主袮真的偉大"):
+            into = next(i for t, i in ids.items() if t.startswith("主祢真偉大"))
+            self.client.post(f"/api/admin/songs/{ids[title]}/merge", json={"into": into})
+            self.assertEqual(self.sheet("主祢真偉大")[1].content, moved)
+            self.upload("主袮真的偉大.pdf", kept)
+
+    def test_bad_sheet_uploads_change_nothing(self):
+        self.sign_in()
+        self.do_import()
+        entry = {"file": "a.pdf", "title": "奇異恩典"}
+        for name, content in {
+            "a.zip": b"nope",
+            "missing.zip": pack([entry]),
+            "shape.zip": pack([{"file": "a.pdf"}], a=pdf()),
+            "broken.zip": pack([entry], a=b"%PDF-broken"),
+            "奇異恩典.pdf": b"%PDF-broken",
+        }.items():
+            self.assertEqual(self.upload(name, content).status_code, 400, name)
+        self.assertEqual(self.sheet("奇異恩典")[0], False)
+
     def test_bad_workbook_changes_nothing(self):
         self.sign_in()
         self.do_import()
@@ -184,7 +279,9 @@ class LibraryTest(unittest.TestCase):
 
     def test_only_the_admin_password_opens_admin_pages(self):
         for call in (self.do_import, lambda: self.client.get("/api/admin/most-sung"),
-                     lambda: self.client.post("/api/admin/suggest-styles")):
+                     lambda: self.client.post("/api/admin/suggest-styles"),
+                     lambda: self.upload("奇異恩典.pdf", pdf()),
+                     lambda: self.client.delete("/api/admin/songs/1/sheet")):
             self.assertEqual(call().status_code, 401)
         self.assertEqual(self.sign_in("wrong").status_code, 401)
         self.assertEqual(self.client.get("/api/library/songs").status_code, 200)

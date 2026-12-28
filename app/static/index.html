@@ -401,6 +401,21 @@
       .count-row input.lib-input { width: 220px; }
       .lib-search { width: 100%; }
 
+      .sheet-btn {
+        display: inline-block;
+        margin-top: 10px;
+        padding: 7px 14px;
+        border: 1px solid var(--primary);
+        border-radius: 10px;
+        color: var(--primary);
+        background: #fff;
+        font-size: 0.9rem;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .sheet-btn:hover { color: #fff; background: var(--primary); }
+
       .lib-song summary { cursor: pointer; list-style-position: inside; }
       .lib-song summary .song-title { display: inline; }
       .lib-meta { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
@@ -665,6 +680,7 @@
           libLastSung:      (d) => `Last sung ${d}`,
           libSungWith:      (d, s) => `Sung ${d} with ${s}`,
           libWatch:         'Watch on YouTube',
+          songSheet:        'Song sheet',
           libError:         (m) => `Error: ${m}`,
           pageTitle:        'Worship Leader Assistant',
           subtitle:         'Upload PDFs or paste YouTube URLs. Claude extracts, structures, and formats the lyrics into a PowerPoint deck.',
@@ -733,6 +749,7 @@
           libLastSung:      (d) => `最近一次：${d}`,
           libSungWith:      (d, s) => `${d} 配合講道：${s}`,
           libWatch:         '在 YouTube 觀看',
+          songSheet:        '歌譜',
           libError:         (m) => `錯誤：${m}`,
           pageTitle:        '敬拜領袖助手',
           subtitle:         '上傳PDF樂譜或貼上YouTube連結，Claude 將歌詞整理成 PowerPoint 簡報。',
@@ -801,6 +818,7 @@
           libLastSung:      (d) => `最近一次：${d}`,
           libSungWith:      (d, s) => `${d} 配合讲道：${s}`,
           libWatch:         '在 YouTube 观看',
+          songSheet:        '歌谱',
           libError:         (m) => `错误：${m}`,
           pageTitle:        '敬拜领袖助手',
           subtitle:         '上传PDF乐谱或贴上YouTube链接，Claude 将歌词整理成 PowerPoint 简报。',
@@ -1136,6 +1154,7 @@
               ].filter(Boolean).join(' · ');
               if (facts) card.appendChild(textEl('div', 'song-theme', facts));
               if (song.reason) card.appendChild(textEl('div', 'song-reason', song.reason));
+              if (song.sheet) card.appendChild(sheetButton(song));
               songCards.appendChild(card);
             });
           }
@@ -1169,6 +1188,14 @@
         return el;
       }
 
+      function sheetButton(song) {
+        const link = textEl('a', 'sheet-btn', t('songSheet'));
+        link.href = `/api/library/songs/${song.id}/sheet`;
+        link.target = '_blank';
+        link.setAttribute('aria-label', `${t('songSheet')}: ${song.title}`);
+        return link;
+      }
+
       function sermonText(service) {
         return [service.sermon_title, service.scripture, service.message].filter(Boolean).join(' · ');
       }
@@ -1181,6 +1208,9 @@
           summary.appendChild(textEl('div', 'lib-meta', t('libSungWith', song.sermon.day, sermonText(song.sermon))));
         } else if (song.last_sung) {
           summary.appendChild(textEl('div', 'lib-meta', t('libLastSung', song.last_sung)));
+        }
+        if (song.sheet) {
+          summary.appendChild(document.createElement('div')).appendChild(sheetButton(song));
         }
         if (song.link) {
           const link = textEl('a', 'lib-meta', t('libWatch'));

@@ -10,14 +10,14 @@ from itertools import combinations
 from threading import Lock
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import (
-    Column, Date, Engine, ForeignKey, Integer, MetaData, String, Table, Text,
-    create_engine, delete, event, func, insert, select, update,
+    Boolean, Column, Connection, Date, Engine, ForeignKey, Integer, LargeBinary, MetaData, String,
+    Table, Text, create_engine, delete, event, func, insert, select, update,
 )
 
-from app.access import require_admin, require_reader
+from app.access import current_role, require_admin, require_reader
 from app.song_history import normalize, parse_workbook, title_key
 
 _MAX_WORKBOOK_BYTES = 10 * 1024 * 1024
@@ -52,6 +52,14 @@ service_songs = Table(
     Column("song_id", ForeignKey("songs.id", ondelete="CASCADE"), primary_key=True, index=True),
     Column("position", Integer, nullable=False),
 )
+# The PDFs are large, so queries that list songs must not select the pdf column.
+song_sheets = Table(
+    "song_sheets", metadata,
+    Column("song_id", ForeignKey("songs.id", ondelete="CASCADE"), primary_key=True),
+    Column("pdf", LargeBinary, nullable=False),
+    Column("admin_only", Boolean, nullable=False, default=False),
+    Column("note", Text, nullable=False, default=""),  # why its licence needs a look, if it does
+)
 
 
 _engine_lock = Lock()
@@ -84,7 +92,7 @@ router = APIRouter()
 # ── For everyone ─────────────────────────────────────────────────────────────
 
 @router.get("/api/library/songs", dependencies=[Depends(require_reader)])
-def list_songs(q: str = "", engine: Engine = Depends(get_engine)) -> dict:
+def list_songs(request: Request, q: str = "", engine: Engine = Depends(get_engine)) -> dict:
     """List songs whose title, or a sermon they were sung with, contains the query."""
     with engine.connect() as conn:
         rows = conn.execute(
@@ -98,6 +106,7 @@ def list_songs(q: str = "", engine: Engine = Depends(get_engine)) -> dict:
             .join(services, services.c.day == service_songs.c.day)
             .order_by(services.c.day)
         ).mappings().all()
+        sheets = _sheet_song_ids(conn, request)
 
     query = normalize(q)
     names: dict[int, list[str]] = defaultdict(list)
@@ -117,6 +126,7 @@ def list_songs(q: str = "", engine: Engine = Depends(get_engine)) -> dict:
             found.append({
                 "id": row["id"], "title": row["title"], "link": row["link"],
                 "style": row["style"], "last_sung": row["last_sung"],
+                "sheet": row["id"] in sheets,
                 "sermon": None if in_title else matched_sermons[row["id"]],
             })
     # Title matches come first, then the most recently sung.
@@ -162,6 +172,21 @@ def song_catalog(style: str | None = None) -> list[dict]:
             if any(sermon) and len(song["sermons"]) < _SERMONS_PER_SONG:
                 song["sermons"].append(" ".join(filter(None, sermon)))
     return list(catalog.values())
+
+
+def _sheet_song_ids(conn: Connection, request: Request) -> set[int]:
+    query = select(song_sheets.c.song_id)
+    if current_role(request) != "admin":
+        query = query.where(song_sheets.c.admin_only.is_(False))
+    return set(conn.scalars(query))
+
+
+def sheet_song_ids(request: Request) -> set[int]:
+    """Return the songs whose sheet this visitor may open."""
+    if not os.environ.get("DATABASE_URL"):
+        return set()
+    with get_engine().connect() as conn:
+        return _sheet_song_ids(conn, request)
 
 
 def save_styles(styles: dict[int, str]) -> int:
@@ -210,7 +235,16 @@ def most_sung(
         service_count = conn.scalar(
             select(func.count(service_songs.c.day.distinct())).where(*in_range)
         )
-    return {"services": service_count, "songs": [dict(row) for row in rows]}
+        sheets = {
+            row["song_id"]: {"admin_only": row["admin_only"], "note": row["note"]}
+            for row in conn.execute(
+                select(song_sheets.c.song_id, song_sheets.c.admin_only, song_sheets.c.note)
+            ).mappings()
+        }
+    return {
+        "services": service_count,
+        "songs": [{**row, "sheet": sheets.get(row["id"])} for row in rows],
+    }
 
 
 @admin.get("/similar-songs")
@@ -309,7 +343,7 @@ class SongMerge(BaseModel):
 
 @admin.post("/songs/{song_id}/merge")
 def merge_song(song_id: int, merge: SongMerge, engine: Engine = Depends(get_engine)) -> dict:
-    """Move a duplicate's spellings and service dates to another song, then remove it."""
+    """Move a duplicate's spellings, service dates and sheet to another song, then remove it."""
     if song_id == merge.into:
         raise HTTPException(status_code=400, detail="Choose a different song to merge into.")
     with engine.begin() as conn:
@@ -322,7 +356,12 @@ def merge_song(song_id: int, merge: SongMerge, engine: Engine = Depends(get_engi
         conn.execute(delete(service_songs).where(
             service_songs.c.song_id == song_id, service_songs.c.day.in_(shared_days)
         ))
-        for table in (service_songs, song_keys):
+        moved = [service_songs, song_keys]
+        if not conn.scalar(
+            select(song_sheets.c.song_id).where(song_sheets.c.song_id == merge.into)
+        ):
+            moved.append(song_sheets)
+        for table in moved:
             conn.execute(
                 update(table).where(table.c.song_id == song_id).values(song_id=merge.into)
             )

@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).parents[1] / ".env")
 
 import anthropic
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -25,12 +25,13 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
-from app import access, library
+from app import access, library, sheets
 from app.song_history import title_key
 
 app = FastAPI(title="Worship Sheet to Slides")
 app.include_router(access.router)
 app.include_router(library.router)
+app.include_router(sheets.router)
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).parent
@@ -338,7 +339,7 @@ async def convert_youtube(
 
 
 @app.post("/api/recommend-songs", dependencies=[Depends(access.require_reader)])
-def recommend_songs(req: RecommendRequest) -> dict:
+def recommend_songs(req: RecommendRequest, request: Request) -> dict:
     """Return a ranked list of worship songs relevant to the given message or Bible verses."""
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="Please provide a message or Bible verses.")
@@ -383,7 +384,11 @@ of the message. If you do not know the song's lyrics, base the reason on the cat
             song = songs[number - 1]
             if song not in [p["song"] for p in picked]:
                 picked.append({"song": song, "reason": rec.get("reason", "")})
-    return {"recommendations": [{**p["song"], "reason": p["reason"]} for p in picked[:count]]}
+    with_sheet = library.sheet_song_ids(request)
+    return {"recommendations": [
+        {**p["song"], "reason": p["reason"], "sheet": p["song"].get("id") in with_sheet}
+        for p in picked[:count]
+    ]}
 
 
 @app.post("/api/admin/suggest-styles", dependencies=[Depends(access.require_admin)])

@@ -64,7 +64,7 @@
       th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
       th { color: var(--muted); font-size: 0.88rem; font-weight: 600; white-space: nowrap; }
       .number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-      .date { white-space: nowrap; }
+      .date, td:last-child .muted { white-space: nowrap; }
       td input { width: 100%; min-width: 180px; }
       ul { margin: 10px 0 0; padding-left: 20px; line-height: 1.7; }
 
@@ -118,6 +118,13 @@
               <option value="modern" data-i18n="modern"></option>
               <option value="none" data-i18n="undecided"></option>
             </select>
+            <label for="sheetFilter" data-i18n="sheet"></label>
+            <select id="sheetFilter">
+              <option value="" data-i18n="all"></option>
+              <option value="none" data-i18n="noSheet"></option>
+              <option value="admin" data-i18n="adminsOnly"></option>
+              <option value="marked" data-i18n="marked"></option>
+            </select>
           </form>
           <p id="mostSungStatus" class="muted" role="status"></p>
           <div class="scroll">
@@ -129,6 +136,7 @@
                   <th class="number" data-i18n="times"></th>
                   <th data-i18n="lastSung"></th>
                   <th data-i18n="style"></th>
+                  <th data-i18n="sheet"></th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -139,6 +147,17 @@
             <button type="button" id="suggestStyles" data-i18n="suggestStyles"></button>
             <span id="stylesStatus" class="muted" role="status"></span>
           </p>
+        </section>
+
+        <section class="no-print">
+          <h2 data-i18n="upload"></h2>
+          <p class="muted" data-i18n="uploadHint"></p>
+          <form id="uploadForm" class="row" style="margin-top: 12px">
+            <input id="sheetFiles" type="file" accept=".zip,.pdf" multiple required data-i18n-label="upload" />
+            <button class="primary" type="submit" data-i18n="uploadButton"></button>
+          </form>
+          <p id="uploadStatus" role="status"></p>
+          <ul id="uploadUnmatched" class="muted"></ul>
         </section>
 
         <section class="no-print">
@@ -174,6 +193,14 @@
           labelled: (n) => `${n} songs labelled. Please correct any that look wrong.`,
           counted: (songs, services) => `${songs} songs across ${services} service dates.`,
           empty: 'No songs yet. Import the spreadsheet below to start.',
+          sheet: 'Song sheet', openSheet: 'Open', noSheet: 'No sheet yet', marked: 'Check the licence',
+          everyone: 'Everyone', adminsOnly: 'Admins only', removeSheet: 'Remove',
+          confirmRemove: (title) => `Remove the song sheet of “${title}”?`,
+          upload: 'Add song sheets',
+          uploadHint: 'Choose one or more sheet packs (.zip), or PDFs named after their songs. A new sheet replaces the song’s old one. Import the spreadsheet first, so that the songs are there.',
+          uploadButton: 'Upload', uploading: (name) => `Uploading ${name}…`,
+          uploaded: (n) => `${n} songs now have the uploaded sheet.`,
+          unmatched: (title) => `No song in the library is called “${title}”`,
           similar: 'Possible duplicates',
           similarHint: 'These titles are almost the same. Combine a pair only if both are one song. Keep the title you prefer.',
           noSimilar: 'No similar titles left.', keep: (title) => `Keep “${title}”`,
@@ -195,6 +222,14 @@
           labelled: (n) => `已標示 ${n} 首，請更正不對的類別。`,
           counted: (songs, services) => `共 ${songs} 首詩歌，${services} 次聚會。`,
           empty: '還沒有詩歌，請先在下方匯入表格。',
+          sheet: '歌譜', openSheet: '打開', noSheet: '還沒有歌譜', marked: '需確認版權',
+          everyone: '所有人', adminsOnly: '僅限管理員', removeSheet: '移除',
+          confirmRemove: (title) => `要移除「${title}」的歌譜嗎？`,
+          upload: '加入歌譜',
+          uploadHint: '選擇一個或多個歌譜包（.zip），或以歌名命名的 PDF。新歌譜會取代原有的歌譜。請先匯入詩歌表格。',
+          uploadButton: '上傳', uploading: (name) => `正在上傳 ${name}…`,
+          uploaded: (n) => `已為 ${n} 首詩歌加入歌譜。`,
+          unmatched: (title) => `詩歌庫中沒有「${title}」`,
           similar: '可能重複的詩歌',
           similarHint: '以下歌名非常相似。確定是同一首才合併，並選擇要保留的歌名。',
           noSimilar: '沒有相似的歌名了。', keep: (title) => `保留「${title}」`,
@@ -216,6 +251,14 @@
           labelled: (n) => `已标示 ${n} 首，请更正不对的类别。`,
           counted: (songs, services) => `共 ${songs} 首诗歌，${services} 次聚会。`,
           empty: '还没有诗歌，请先在下方导入表格。',
+          sheet: '歌谱', openSheet: '打开', noSheet: '还没有歌谱', marked: '需确认版权',
+          everyone: '所有人', adminsOnly: '仅限管理员', removeSheet: '移除',
+          confirmRemove: (title) => `要移除“${title}”的歌谱吗？`,
+          upload: '加入歌谱',
+          uploadHint: '选择一个或多个歌谱包（.zip），或以歌名命名的 PDF。新歌谱会取代原有的歌谱。请先导入诗歌表格。',
+          uploadButton: '上传', uploading: (name) => `正在上传 ${name}…`,
+          uploaded: (n) => `已为 ${n} 首诗歌加入歌谱。`,
+          unmatched: (title) => `诗歌库中没有“${title}”`,
           similar: '可能重复的诗歌',
           similarHint: '以下歌名非常相似。确定是同一首才合并，并选择要保留的歌名。',
           noSimilar: '没有相似的歌名了。', keep: (title) => `保留“${title}”`,
@@ -291,9 +334,63 @@
         return select;
       }
 
+      const SHEET_FILTERS = {
+        none: (song) => !song.sheet,
+        admin: (song) => song.sheet?.admin_only,
+        marked: (song) => song.sheet?.note,
+      };
+
+      function fillSheetCell(cell, song) {
+        if (!song.sheet) {
+          cell.replaceChildren(el('span', t('noSheet'), 'muted'));
+          return;
+        }
+        const path = `/api/admin/songs/${song.id}/sheet`;
+        const row = el('div', undefined, 'row');
+
+        const open = el('a', t('openSheet'));
+        open.href = `/api/library/songs/${song.id}/sheet`;
+        open.target = '_blank';
+
+        const access = el('select', undefined, 'no-print');
+        access.setAttribute('aria-label', `${t('sheet')}: ${song.title}`);
+        [['', 'everyone'], ['admin', 'adminsOnly']].forEach(([value, key]) => {
+          access.appendChild(el('option', t(key))).value = value;
+        });
+        access.value = song.sheet.admin_only ? 'admin' : '';
+        access.addEventListener('change', async () => {
+          const adminOnly = access.value === 'admin';
+          try {
+            await api(path, { method: 'PUT', json: { admin_only: adminOnly } });
+            song.sheet.admin_only = adminOnly;
+          } catch (err) {
+            fillSheetCell(cell, song);
+            fail('mostSungStatus', err);
+          }
+        });
+
+        const remove = el('button', t('removeSheet'), 'no-print');
+        remove.type = 'button';
+        remove.addEventListener('click', async () => {
+          if (!confirm(t('confirmRemove', song.title))) return;
+          try {
+            await api(path, { method: 'DELETE' });
+            song.sheet = null;
+            fillSheetCell(cell, song);
+          } catch (err) {
+            fail('mostSungStatus', err);
+          }
+        });
+
+        row.append(open, access, remove);
+        cell.replaceChildren(row);
+        if (song.sheet.note) cell.append(el('div', song.sheet.note, 'muted'));
+      }
+
       function renderMostSung() {
         const wanted = $('styleFilter').value;
-        const songs = mostSung.songs.filter((s) => !wanted || (s.style || 'none') === wanted);
+        const hasSheet = SHEET_FILTERS[$('sheetFilter').value] || (() => true);
+        const songs = mostSung.songs.filter((s) => (!wanted || (s.style || 'none') === wanted) && hasSheet(s));
         const shown = showAll ? songs : songs.slice(0, FIRST_ROWS);
         $('mostSungTable').hidden = !songs.length;
         $('showAll').hidden = shown.length === songs.length;
@@ -328,6 +425,7 @@
           row.appendChild(el('td')).append(title);
           row.append(el('td', song.times, 'number'), el('td', song.last_sung, 'date'));
           row.appendChild(el('td')).append(styleSelect(song, save));
+          fillSheetCell(row.appendChild(el('td')), song);
           return row;
         }));
       }
@@ -398,6 +496,7 @@
       $('start').addEventListener('change', loadMostSung);
       $('end').addEventListener('change', loadMostSung);
       $('styleFilter').addEventListener('change', renderMostSung);
+      $('sheetFilter').addEventListener('change', renderMostSung);
       $('range').addEventListener('submit', (event) => event.preventDefault());
       $('showAll').addEventListener('click', () => { showAll = true; renderMostSung(); });
 
@@ -432,6 +531,32 @@
       $('signOut').addEventListener('click', async () => {
         await api('/api/access', { method: 'DELETE' });
         showSignIn();
+      });
+
+      $('uploadForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const button = event.submitter;
+        let saved = 0;
+        button.disabled = true;
+        $('uploadStatus').className = '';
+        $('uploadUnmatched').replaceChildren();
+        try {
+          // One at a time: a pack can be tens of megabytes.
+          for (const file of $('sheetFiles').files) {
+            $('uploadStatus').textContent = t('uploading', file.name);
+            const body = new FormData();
+            body.append('file', file);
+            const result = await api('/api/admin/sheets', { method: 'POST', body });
+            saved += result.saved;
+            $('uploadUnmatched').append(...result.unmatched.map((title) => el('li', t('unmatched', title))));
+          }
+          $('uploadStatus').textContent = t('uploaded', saved);
+        } catch (err) {
+          fail('uploadStatus', err);
+        } finally {
+          button.disabled = false;
+          await loadMostSung();
+        }
       });
 
       $('importForm').addEventListener('submit', async (event) => {
