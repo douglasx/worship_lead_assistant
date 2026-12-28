@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Song library admin</title>
+    <style>
+      :root {
+        --bg: #edf4ea;
+        --panel: #fff;
+        --line: rgba(76, 108, 85, 0.28);
+        --text: #1b2a22;
+        --muted: #526157;
+        --primary: #1f7a3c;
+        --error: #b3261e;
+      }
+
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 22px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Noto Sans TC", "Noto Sans SC", "Source Sans 3", sans-serif;
+      }
+
+      main {
+        width: min(1100px, 100%);
+        margin: 0 auto;
+        padding: 28px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+      }
+
+      header, .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+      header { justify-content: space-between; margin-bottom: 20px; }
+      h1 { margin: 0; font-size: 1.5rem; }
+      h2 { margin: 0 0 12px; font-size: 1.15rem; }
+      section { padding: 20px 0; border-top: 1px solid var(--line); }
+      p { margin: 10px 0 0; }
+      .muted { color: var(--muted); font-size: 0.92rem; }
+      .error { color: var(--error); }
+
+      input, select, button {
+        padding: 8px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        color: var(--text);
+        font: inherit;
+      }
+
+      button { cursor: pointer; font-weight: 600; }
+      button.primary, button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+      button:disabled { opacity: 0.6; cursor: default; }
+
+      .scroll { overflow-x: auto; margin-top: 14px; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
+      th { color: var(--muted); font-size: 0.88rem; font-weight: 600; white-space: nowrap; }
+      .number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .date { white-space: nowrap; }
+      td input { width: 100%; min-width: 180px; }
+      ul { margin: 10px 0 0; padding-left: 20px; line-height: 1.7; }
+
+      @media (max-width: 560px) {
+        body { padding: 10px; }
+        main { padding: 16px; }
+      }
+
+      @media print {
+        body, main { padding: 0; border: 0; background: none; }
+        header .row, .no-print { display: none; }
+        section { border: 0; }
+        input, select { border: 0; padding: 0; appearance: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 data-i18n="title"></h1>
+        <div class="row">
+          <a href="/" data-i18n="home"></a>
+          <button type="button" data-lang="en">EN</button>
+          <button type="button" data-lang="zh">繁中</button>
+          <button type="button" data-lang="zh-Hans">简中</button>
+          <button type="button" id="signOut" data-i18n="signOut" hidden></button>
+        </div>
+      </header>
+
+      <form id="signIn" hidden>
+        <div class="row">
+          <label for="password" data-i18n="password"></label>
+          <input id="password" type="password" autocomplete="current-password" required />
+          <button class="primary" type="submit" data-i18n="signInButton"></button>
+        </div>
+        <p id="signInStatus" class="error" role="alert"></p>
+      </form>
+
+      <div id="content" hidden>
+        <section>
+          <h2 data-i18n="mostSung"></h2>
+          <form id="range" class="row no-print">
+            <label for="start" data-i18n="from"></label>
+            <input id="start" type="date" />
+            <label for="end" data-i18n="to"></label>
+            <input id="end" type="date" />
+            <label for="styleFilter" data-i18n="style"></label>
+            <select id="styleFilter">
+              <option value="" data-i18n="all"></option>
+              <option value="classical" data-i18n="classical"></option>
+              <option value="modern" data-i18n="modern"></option>
+              <option value="none" data-i18n="undecided"></option>
+            </select>
+          </form>
+          <p id="mostSungStatus" class="muted" role="status"></p>
+          <div class="scroll">
+            <table id="mostSungTable">
+              <thead>
+                <tr>
+                  <th class="number">#</th>
+                  <th data-i18n="song"></th>
+                  <th class="number" data-i18n="times"></th>
+                  <th data-i18n="lastSung"></th>
+                  <th data-i18n="style"></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="row no-print"><button type="button" id="showAll" data-i18n="showAll"></button></p>
+        </section>
+
+        <section class="no-print">
+          <h2 data-i18n="similar"></h2>
+          <p class="muted" data-i18n="similarHint"></p>
+          <p id="similarStatus" class="muted" role="status"></p>
+          <div class="scroll"><table><tbody id="similarPairs"></tbody></table></div>
+        </section>
+
+        <section class="no-print">
+          <h2 data-i18n="import"></h2>
+          <p class="muted" data-i18n="importHint"></p>
+          <form id="importForm" class="row" style="margin-top: 12px">
+            <input id="workbook" type="file" accept=".xlsx" required data-i18n-label="import" />
+            <button class="primary" type="submit" data-i18n="importButton"></button>
+          </form>
+          <p id="importStatus" role="status"></p>
+          <ul id="importWarnings" class="muted"></ul>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const STRINGS = {
+        en: {
+          title: 'Song library admin', home: 'Back to the assistant', signOut: 'Sign out',
+          password: 'Admin password', signInButton: 'Sign in',
+          mostSung: 'Most sung songs', from: 'From', to: 'To', all: 'All',
+          song: 'Song', times: 'Dates sung', lastSung: 'Last sung', style: 'Style',
+          classical: 'Classical', modern: 'Modern', undecided: 'Not decided',
+          showAll: 'Show all songs',
+          counted: (songs, services) => `${songs} songs across ${services} service dates.`,
+          empty: 'No songs yet. Import the spreadsheet below to start.',
+          similar: 'Possible duplicates',
+          similarHint: 'These titles are almost the same. Combine a pair only if both are one song. Keep the title you prefer.',
+          noSimilar: 'No similar titles left.', keep: (title) => `Keep “${title}”`,
+          import: 'Import the song spreadsheet',
+          importHint: 'Service dates and sermons are replaced with what the spreadsheet says. Your titles, styles and combined songs are kept.',
+          importButton: 'Import', importing: 'Importing…',
+          imported: (r) => `Imported ${r.songs} songs, ${r.services} service dates and ${r.sermons} sermons, from ${r.first_day} to ${r.last_day}.`,
+          not_sunday: 'is not a Sunday', no_songs: 'has a sermon but no songs',
+          error: (message) => `Error: ${message}`,
+        },
+        zh: {
+          title: '詩歌庫管理', home: '返回助手', signOut: '登出',
+          password: '管理密碼', signInButton: '登入',
+          mostSung: '最常唱的詩歌', from: '從', to: '到', all: '全部',
+          song: '詩歌', times: '唱過次數', lastSung: '最近一次', style: '類別',
+          classical: '傳統', modern: '現代', undecided: '未定',
+          showAll: '顯示全部詩歌',
+          counted: (songs, services) => `共 ${songs} 首詩歌，${services} 次聚會。`,
+          empty: '還沒有詩歌，請先在下方匯入表格。',
+          similar: '可能重複的詩歌',
+          similarHint: '以下歌名非常相似。確定是同一首才合併，並選擇要保留的歌名。',
+          noSimilar: '沒有相似的歌名了。', keep: (title) => `保留「${title}」`,
+          import: '匯入詩歌表格',
+          importHint: '聚會日期和講道會以表格內容取代。您改過的歌名、類別和合併會保留。',
+          importButton: '匯入', importing: '匯入中…',
+          imported: (r) => `已匯入 ${r.songs} 首詩歌、${r.services} 次聚會和 ${r.sermons} 篇講道，由 ${r.first_day} 至 ${r.last_day}。`,
+          not_sunday: '不是主日', no_songs: '有講道但沒有詩歌',
+          error: (message) => `錯誤：${message}`,
+        },
+        'zh-Hans': {
+          title: '诗歌库管理', home: '返回助手', signOut: '登出',
+          password: '管理密码', signInButton: '登录',
+          mostSung: '最常唱的诗歌', from: '从', to: '到', all: '全部',
+          song: '诗歌', times: '唱过次数', lastSung: '最近一次', style: '类别',
+          classical: '传统', modern: '现代', undecided: '未定',
+          showAll: '显示全部诗歌',
+          counted: (songs, services) => `共 ${songs} 首诗歌，${services} 次聚会。`,
+          empty: '还没有诗歌，请先在下方导入表格。',
+          similar: '可能重复的诗歌',
+          similarHint: '以下歌名非常相似。确定是同一首才合并，并选择要保留的歌名。',
+          noSimilar: '没有相似的歌名了。', keep: (title) => `保留“${title}”`,
+          import: '导入诗歌表格',
+          importHint: '聚会日期和讲道会以表格内容取代。您改过的歌名、类别和合并会保留。',
+          importButton: '导入', importing: '导入中…',
+          imported: (r) => `已导入 ${r.songs} 首诗歌、${r.services} 次聚会和 ${r.sermons} 篇讲道，由 ${r.first_day} 至 ${r.last_day}。`,
+          not_sunday: '不是主日', no_songs: '有讲道但没有诗歌',
+          error: (message) => `错误：${message}`,
+        },
+      };
+      const FIRST_ROWS = 50;
+
+      const $ = (id) => document.getElementById(id);
+      let lang = 'zh';
+      let mostSung = { services: 0, songs: [] };
+      let pairs = [];
+      let showAll = false;
+
+      const t = (key, ...args) => {
+        const value = STRINGS[lang][key];
+        return typeof value === 'function' ? value(...args) : value;
+      };
+
+      function el(tag, text, className) {
+        const node = document.createElement(tag);
+        if (text !== undefined) node.textContent = text;
+        if (className) node.className = className;
+        return node;
+      }
+
+      async function api(path, options = {}) {
+        if (options.json) {
+          options = {
+            ...options, body: JSON.stringify(options.json),
+            headers: { 'Content-Type': 'application/json' },
+          };
+        }
+        const resp = await fetch(path, options);
+        const payload = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          if (resp.status === 401) showSignIn();
+          throw new Error(typeof payload.detail === 'string' ? payload.detail : `HTTP ${resp.status}`);
+        }
+        return payload;
+      }
+
+      function showSignIn() {
+        $('signIn').hidden = false;
+        $('content').hidden = true;
+        $('signOut').hidden = true;
+      }
+
+      function applyLang() {
+        document.documentElement.lang = { en: 'en', zh: 'zh-Hant', 'zh-Hans': 'zh-Hans' }[lang];
+        document.title = t('title');
+        document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = t(node.dataset.i18n); });
+        document.querySelectorAll('[data-i18n-label]').forEach((node) => node.setAttribute('aria-label', t(node.dataset.i18nLabel)));
+        document.querySelectorAll('[data-lang]').forEach((node) => node.setAttribute('aria-pressed', node.dataset.lang === lang));
+        renderMostSung();
+        renderPairs();
+      }
+
+      function styleSelect(song, save) {
+        const select = el('select');
+        select.setAttribute('aria-label', `${t('style')}: ${song.title}`);
+        [['', 'undecided'], ['classical', 'classical'], ['modern', 'modern']].forEach(([value, key]) => {
+          const option = select.appendChild(el('option', t(key)));
+          option.value = value;
+        });
+        select.value = song.style || '';
+        select.addEventListener('change', () => save({ style: select.value || null }));
+        return select;
+      }
+
+      function renderMostSung() {
+        const wanted = $('styleFilter').value;
+        const songs = mostSung.songs.filter((s) => !wanted || (s.style || 'none') === wanted);
+        const shown = showAll ? songs : songs.slice(0, FIRST_ROWS);
+        $('mostSungTable').hidden = !songs.length;
+        $('showAll').hidden = shown.length === songs.length;
+        $('mostSungStatus').className = 'muted';
+        $('mostSungStatus').textContent = mostSung.songs.length ? t('counted', songs.length, mostSung.services) : t('empty');
+        $('mostSungTable').tBodies[0].replaceChildren(...shown.map((song, index) => {
+          const row = el('tr');
+          row.append(el('td', index + 1, 'number'));
+
+          const title = el('input');
+          title.value = song.title;
+          title.maxLength = 300;
+          title.required = true;
+          title.setAttribute('aria-label', t('song'));
+          const save = async (change) => {
+            try {
+              await api(`/api/admin/songs/${song.id}`, {
+                method: 'PUT', json: { title: song.title, style: song.style, ...change },
+              });
+              Object.assign(song, change);
+              if ('title' in change) loadPairs();
+            } catch (err) {
+              renderMostSung();
+              fail('mostSungStatus', err);
+            }
+          };
+          title.addEventListener('change', () => {
+            if (title.value.trim()) save({ title: title.value.trim() });
+            else title.value = song.title;
+          });
+
+          row.appendChild(el('td')).append(title);
+          row.append(el('td', song.times, 'number'), el('td', song.last_sung, 'date'));
+          row.appendChild(el('td')).append(styleSelect(song, save));
+          return row;
+        }));
+      }
+
+      function renderPairs() {
+        $('similarStatus').className = 'muted';
+        $('similarStatus').textContent = pairs.length ? '' : t('noSimilar');
+        $('similarPairs').replaceChildren(...pairs.map((pair) => {
+          const row = el('tr');
+          pair.forEach((keep, index) => {
+            const button = el('button', t('keep', keep.title));
+            button.type = 'button';
+            button.addEventListener('click', async () => {
+              button.disabled = true;
+              try {
+                await api(`/api/admin/songs/${pair[1 - index].id}/merge`, { method: 'POST', json: { into: keep.id } });
+                await loadAll();
+              } catch (err) {
+                button.disabled = false;
+                fail('similarStatus', err);
+              }
+            });
+            row.appendChild(el('td')).append(button);
+          });
+          return row;
+        }));
+      }
+
+      function fail(id, err) {
+        $(id).className = 'error';
+        $(id).textContent = t('error', err.message);
+      }
+
+      async function loadMostSung() {
+        const query = new URLSearchParams();
+        if ($('start').value) query.set('start', $('start').value);
+        if ($('end').value) query.set('end', $('end').value);
+        try {
+          mostSung = await api(`/api/admin/most-sung?${query}`);
+          renderMostSung();
+        } catch (err) {
+          fail('mostSungStatus', err);
+        }
+      }
+
+      async function loadPairs() {
+        try {
+          pairs = (await api('/api/admin/similar-songs')).pairs;
+          renderPairs();
+        } catch (err) {
+          fail('similarStatus', err);
+        }
+      }
+
+      const loadAll = () => Promise.all([loadMostSung(), loadPairs()]);
+
+      async function open() {
+        $('signIn').hidden = true;
+        $('content').hidden = false;
+        $('signOut').hidden = false;
+        await loadAll();
+      }
+
+      document.querySelectorAll('[data-lang]').forEach((node) => node.addEventListener('click', () => {
+        lang = node.dataset.lang;
+        applyLang();
+      }));
+      $('start').addEventListener('change', loadMostSung);
+      $('end').addEventListener('change', loadMostSung);
+      $('styleFilter').addEventListener('change', renderMostSung);
+      $('range').addEventListener('submit', (event) => event.preventDefault());
+      $('showAll').addEventListener('click', () => { showAll = true; renderMostSung(); });
+
+      $('signIn').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        $('signInStatus').textContent = '';
+        try {
+          const { role } = await api('/api/access', { method: 'POST', json: { password: $('password').value } });
+          $('password').value = '';
+          if (role === 'admin') await open();
+          else $('signInStatus').textContent = t('password') + '?';
+        } catch (err) {
+          $('signInStatus').textContent = t('error', err.message);
+        }
+      });
+
+      $('signOut').addEventListener('click', async () => {
+        await api('/api/access', { method: 'DELETE' });
+        showSignIn();
+      });
+
+      $('importForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const button = event.submitter;
+        const body = new FormData();
+        body.append('file', $('workbook').files[0]);
+        button.disabled = true;
+        $('importStatus').className = '';
+        $('importStatus').textContent = t('importing');
+        $('importWarnings').replaceChildren();
+        try {
+          const result = await api('/api/admin/import', { method: 'POST', body });
+          $('importStatus').textContent = t('imported', result);
+          $('importWarnings').replaceChildren(...result.warnings.map((w) => el('li', `${w.date} ${t(w.reason)}`)));
+          await loadAll();
+        } catch (err) {
+          fail('importStatus', err);
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      applyLang();
+      api('/api/access').then(({ role }) => (role === 'admin' ? open() : showSignIn())).catch(showSignIn);
+    </script>
+  </body>
+</html>

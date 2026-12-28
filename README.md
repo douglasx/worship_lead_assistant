@@ -52,6 +52,16 @@ The output format follows your church slide style guide so the deck is usable im
 - Ranks relevant worship songs from `songs_database.xlsx`.
 - Returns reasoned recommendations with optional song links.
 
+### Song Library
+
+- Lists every song the church has sung, with its service dates, sermons and video link
+- Finds songs by title, sermon title, message or scripture, in Traditional or Simplified Chinese
+- `/admin` (shared password) shows the most sung songs by date range, marks songs classical or
+  modern, combines duplicate titles, and imports the song spreadsheet
+- The spreadsheet needs one tab with `Date`, `Songs` and `Link`, and can have another with `Date`,
+  `Sermon Title`, `Scripture` and `Sermon main message`
+- Song history lives in the database, never in this repository
+
 ### Church style defaults (slide output)
 
 - Background: `#1A1A1A`
@@ -79,8 +89,12 @@ The output format follows your church slide style guide so the deck is usable im
 .
 ├── app/
 │   ├── main.py                 # FastAPI app, APIs, extraction and PPTX logic
+│   ├── library.py              # Song library tables and APIs
+│   ├── song_history.py         # Reads the song spreadsheet, matches title spellings
+│   ├── access.py               # Shared passwords
 │   └── static/
 │       ├── index.html          # Web UI
+│       ├── admin.html          # Song library admin page
 │       └── church-logo.svg
 ├── docs/
 │   └── screenshots/            # README screenshots
@@ -117,6 +131,13 @@ Create a `.env` file in project root:
 
 ```bash
 ANTHROPIC_API_KEY=your_anthropic_api_key
+
+# Song library (Postgres, or sqlite:///library.db for local use)
+DATABASE_URL=sqlite:///library.db
+# Opens /admin. Changing it signs every admin out.
+ADMIN_PASSWORD=choose_a_long_password
+# Optional: set this to ask coworkers for a password before they can open the song library.
+# LIBRARY_PASSWORD=
 
 # Optional for yt-dlp scenarios that require cookies:
 # YTDLP_COOKIE_FILE=/absolute/path/to/cookies.txt
@@ -259,6 +280,10 @@ This repo includes `railway.toml` and starts via:
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port $PORT
 ```
+
+For the song library, add a Postgres database to the project. Then set `DATABASE_URL` (a reference
+to the database's own `DATABASE_URL`) and `ADMIN_PASSWORD` on the app service, and import the
+spreadsheet at `/admin`. Without them the rest of the app works as before.
 
 ### Procfile platforms
 

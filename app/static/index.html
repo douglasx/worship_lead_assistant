@@ -16,6 +16,7 @@
       }
 
       * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
 
       body {
         margin: 0;
@@ -387,6 +388,23 @@
         color: var(--muted);
       }
 
+      .lib-input {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        color: var(--text);
+        background: #fff;
+        font: inherit;
+        padding: 10px 12px;
+      }
+
+      .count-row .lib-input { width: 220px; }
+      .lib-search { width: 100%; }
+
+      .lib-song summary { cursor: pointer; list-style-position: inside; }
+      .lib-song summary .song-title { display: inline; }
+      .lib-meta { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+      .lib-services { margin: 10px 0 0; padding-left: 20px; font-size: 0.92rem; line-height: 1.6; }
+
       @media (max-width: 900px) {
         body { padding: 12px; }
 
@@ -484,6 +502,7 @@
         <button class="tab-btn active" data-tab="pdf" data-i18n="tabPdf">PDF Upload</button>
         <button class="tab-btn" data-tab="youtube" data-i18n="tabYoutube">YouTube URL</button>
         <button class="tab-btn" data-tab="recommend" data-i18n="tabRecommend">Song Recommender</button>
+        <button class="tab-btn" data-tab="library" data-i18n="tabLibrary">Song Library</button>
       </div>
 
       <!-- PDF Tab -->
@@ -603,12 +622,39 @@
 
         <div id="songCards" class="song-cards"></div>
       </div>
+
+      <!-- Song Library Tab -->
+      <div class="tab-panel" id="tab-library">
+        <form id="libPasswordForm" class="count-row" hidden>
+          <label for="libPassword" data-i18n="libPassword">Library password:</label>
+          <input id="libPassword" type="password" autocomplete="current-password" class="lib-input" />
+          <button class="lang-btn" type="submit" data-i18n="libOpen">Open</button>
+        </form>
+        <div id="libContent">
+          <input id="libSearch" type="search" class="lib-input lib-search" data-i18n-placeholder="libPlaceholder" data-i18n-label="libPlaceholder" />
+          <p id="libStatus" class="status" role="status"></p>
+          <div id="libSongs" class="song-cards"></div>
+        </div>
+        <p class="hint"><a href="/admin" data-i18n="libAdmin">Admin page</a></p>
+      </div>
     </main>
 
     <script>
       // ── i18n ───────────────────────────────────────────────────────────
       const STRINGS = {
         en: {
+          tabLibrary:       'Song Library',
+          libPlaceholder:   'Search by title, sermon title, message or scripture',
+          libPassword:      'Library password:',
+          libOpen:          'Open',
+          libAdmin:         'Admin page',
+          libLoading:       'Loading…',
+          libCount:         (n) => `${n} song${n === 1 ? '' : 's'}`,
+          libNone:          'No songs match. Try fewer words.',
+          libLastSung:      (d) => `Last sung ${d}`,
+          libSungWith:      (d, s) => `Sung ${d} with ${s}`,
+          libWatch:         'Watch on YouTube',
+          libError:         (m) => `Error: ${m}`,
           pageTitle:        'Worship Leader Assistant',
           subtitle:         'Upload PDFs or paste YouTube URLs. Claude extracts, structures, and formats the lyrics into a PowerPoint deck.',
           tabPdf:           'PDF Upload',
@@ -661,6 +707,18 @@
           recOf:            (n) => `Top ${n} song recommendations`,
         },
         zh: {
+          tabLibrary:       '詩歌庫',
+          libPlaceholder:   '輸入歌名、講道題目、信息或經文',
+          libPassword:      '詩歌庫密碼：',
+          libOpen:          '進入',
+          libAdmin:         '管理頁面',
+          libLoading:       '載入中…',
+          libCount:         (n) => `共 ${n} 首`,
+          libNone:          '找不到詩歌，請減少字詞再試。',
+          libLastSung:      (d) => `最近一次：${d}`,
+          libSungWith:      (d, s) => `${d} 配合講道：${s}`,
+          libWatch:         '在 YouTube 觀看',
+          libError:         (m) => `錯誤：${m}`,
           pageTitle:        '敬拜領袖助手',
           subtitle:         '上傳PDF樂譜或貼上YouTube連結，Claude 將歌詞整理成 PowerPoint 簡報。',
           tabPdf:           'PDF 上傳',
@@ -713,6 +771,18 @@
           recOf:            (n) => `前 ${n} 首詩歌推薦`,
         },
         'zh-Hans': {
+          tabLibrary:       '诗歌库',
+          libPlaceholder:   '输入歌名、讲道题目、信息或经文',
+          libPassword:      '诗歌库密码：',
+          libOpen:          '进入',
+          libAdmin:         '管理页面',
+          libLoading:       '载入中…',
+          libCount:         (n) => `共 ${n} 首`,
+          libNone:          '找不到诗歌，请减少字词再试。',
+          libLastSung:      (d) => `最近一次：${d}`,
+          libSungWith:      (d, s) => `${d} 配合讲道：${s}`,
+          libWatch:         '在 YouTube 观看',
+          libError:         (m) => `错误：${m}`,
           pageTitle:        '敬拜领袖助手',
           subtitle:         '上传PDF乐谱或贴上YouTube链接，Claude 将歌词整理成 PowerPoint 简报。',
           tabPdf:           'PDF 上传',
@@ -793,6 +863,10 @@
           el.placeholder = t(el.dataset.i18nPlaceholder);
         });
 
+        document.querySelectorAll('[data-i18n-label]').forEach((el) => {
+          el.setAttribute('aria-label', t(el.dataset.i18nLabel));
+        });
+
         // Reset status messages to their initial values only if they haven't been set by a conversion
         const pdfStatus = document.getElementById('pdfStatus');
         if (!selectedFiles.length) pdfStatus.textContent = t('pdfStatusInit');
@@ -806,9 +880,9 @@
         document.getElementById('ytHint').textContent = t(YT_SOURCE_TEXT[src].hint);
       }
 
-      document.querySelectorAll('.lang-btn').forEach((btn) => {
+      document.querySelectorAll('.lang-btn[data-lang]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          document.querySelectorAll('.lang-btn').forEach((b) => b.classList.remove('active'));
+          document.querySelectorAll('.lang-btn[data-lang]').forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
           currentLang = btn.dataset.lang;
           applyLang();
@@ -1054,6 +1128,118 @@
         _origApplyLang();
         if (!recStatus.dataset.busy) recStatus.textContent = t('recStatusInit');
       };
+
+      // ── Song Library tab ───────────────────────────────────────────────
+      const libPasswordForm = document.getElementById('libPasswordForm');
+      const libPassword = document.getElementById('libPassword');
+      const libContent = document.getElementById('libContent');
+      const libSearch = document.getElementById('libSearch');
+      const libStatus = document.getElementById('libStatus');
+      const libSongs = document.getElementById('libSongs');
+      let libRequest = 0;
+
+      function textEl(tag, className, text) {
+        const el = document.createElement(tag);
+        if (className) el.className = className;
+        el.textContent = text;
+        return el;
+      }
+
+      function sermonText(service) {
+        return [service.sermon_title, service.scripture, service.message].filter(Boolean).join(' · ');
+      }
+
+      function songEntry(song) {
+        const card = textEl('details', 'song-card lib-song', '');
+        const summary = card.appendChild(document.createElement('summary'));
+        summary.appendChild(textEl('span', 'song-title', song.title));
+        if (song.sermon) {
+          summary.appendChild(textEl('div', 'lib-meta', t('libSungWith', song.sermon.day, sermonText(song.sermon))));
+        } else if (song.last_sung) {
+          summary.appendChild(textEl('div', 'lib-meta', t('libLastSung', song.last_sung)));
+        }
+        if (song.link) {
+          const link = textEl('a', 'lib-meta', t('libWatch'));
+          link.href = song.link;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          card.appendChild(link);
+        }
+        card.addEventListener('toggle', async () => {
+          if (!card.open || card.dataset.loaded) return;
+          card.dataset.loaded = 'true';
+          const list = card.appendChild(textEl('ul', 'lib-services', ''));
+          try {
+            const { services } = await libFetch('/api/library/songs/' + song.id);
+            services.forEach((s) => {
+              list.appendChild(textEl('li', '', [s.day, sermonText(s)].filter(Boolean).join('：')));
+            });
+          } catch (err) {
+            delete card.dataset.loaded;
+            list.replaceWith(textEl('p', 'lib-meta', t('libError', err.message)));
+          }
+        });
+        return card;
+      }
+
+      async function libFetch(url, options) {
+        const resp = await fetch(url, options);
+        const payload = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw Object.assign(new Error(payload.detail || 'Request failed.'), { status: resp.status });
+        }
+        return payload;
+      }
+
+      async function loadLibrary() {
+        const request = ++libRequest;
+        libStatus.textContent = t('libLoading');
+        try {
+          const { songs } = await libFetch('/api/library/songs?q=' + encodeURIComponent(libSearch.value.trim()));
+          if (request !== libRequest) return;  // a newer search is on its way
+          libPasswordForm.hidden = true;
+          libContent.hidden = false;
+          libStatus.textContent = songs.length ? t('libCount', songs.length) : t('libNone');
+          libSongs.replaceChildren(...songs.map(songEntry));
+        } catch (err) {
+          if (request !== libRequest) return;
+          libSongs.replaceChildren();
+          libStatus.textContent = t('libError', err.message);
+          if (err.status === 401) {
+            libPasswordForm.hidden = false;
+            libContent.hidden = true;
+          }
+        }
+      }
+
+      libPasswordForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        try {
+          await libFetch('/api/access', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: libPassword.value }),
+          });
+          libPassword.setCustomValidity('');
+          loadLibrary();
+        } catch (err) {
+          libPassword.setCustomValidity(err.message);
+          libPassword.reportValidity();
+        }
+      });
+      libPassword.addEventListener('input', () => libPassword.setCustomValidity(''));
+
+      let libTimer;
+      libSearch.addEventListener('input', () => {
+        clearTimeout(libTimer);
+        libTimer = setTimeout(loadLibrary, 250);
+      });
+      document.querySelector('[data-tab="library"]').addEventListener('click', loadLibrary);
+      document.querySelectorAll('.lang-btn[data-lang]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (document.getElementById('tab-library').classList.contains('active')) loadLibrary();
+        });
+      });
 
       applyLang();
     </script>
