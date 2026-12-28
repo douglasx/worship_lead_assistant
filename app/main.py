@@ -146,7 +146,7 @@ def _load_songs() -> list[dict]:
         raise RuntimeError("pandas is required for song recommendations.") from exc
 
     df = pd.read_excel(_SONGS_DB_PATH, sheet_name="Sheet1")
-    df = df.where(pd.notna(df), None)  # replace NaN with None
+    df = df.astype(object).fillna("")  # so that empty cells don't read "nan"
 
     songs = []
     for _, row in df.iterrows():
