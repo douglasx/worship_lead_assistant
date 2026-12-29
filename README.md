@@ -61,7 +61,11 @@ The output format follows your church slide style guide so the deck is usable im
   modern, combines duplicate titles, and imports the song spreadsheet
 - The spreadsheet needs one tab with `Date`, `Songs` and `Link`, and can have another with `Date`,
   `Sermon Title`, `Scripture` and `Sermon main message`
-- Song history lives in the database, never in this repository
+- Songs with a song sheet show a button that opens it as a PDF, in this list and in the recommender
+- Admins add sheets at `/admin`: PDFs named after their songs, or a `.zip` pack with a `sheets.json`
+  list of `{"file", "title", "admin_only", "note"}` entries. Each sheet can be open to everyone or to
+  admins only, and its note says what to check about the licence
+- Song history and song sheets live in the database, never in this repository
 
 ### Church style defaults (slide output)
 
@@ -91,6 +95,7 @@ The output format follows your church slide style guide so the deck is usable im
 ├── app/
 │   ├── main.py                 # FastAPI app, APIs, extraction and PPTX logic
 │   ├── library.py              # Song library tables and APIs
+│   ├── sheets.py               # Song sheet PDFs
 │   ├── song_history.py         # Reads the song spreadsheet, matches title spellings
 │   ├── access.py               # Shared passwords
 │   └── static/
