@@ -17,7 +17,8 @@ _TO_SIMPLIFIED = OpenCC("t2s")
 _VARIANTS = str.maketrans({"祢": "你", "袮": "你", "妳": "你", "祂": "他", "著": "着"})
 _BRACKETED = re.compile(r"[（(【\[].*?[)）】\]]")
 _RUNNING_TIME = re.compile(r"\s\d{1,2}[:：]\d\d.*$")
-_CHINESE = re.compile(r"[\u3400-\u9fff]")
+# Numbers are dropped from Chinese titles, but 诗篇23 and 诗篇139 are different songs.
+_CHINESE = re.compile(r"诗篇\d+|[\u3400-\u9fff]")
 _VIDEO_LINK = re.compile(r"^https?://(?:[\w-]+\.)*(?:youtube\.com/(?:watch|shorts|live)|youtu\.be/)\S+$")
 
 
