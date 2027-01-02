@@ -80,6 +80,10 @@ class TitleKeyTest(unittest.TestCase):
         for title in ("祢真偉大", "你真伟大", "祢真偉大 (讚美之泉) 4:35", "祢真偉大 How Great", "袮 真偉大！"):
             self.assertEqual(title_key(title), "你真伟大", title)
 
+    def test_psalms_are_told_apart_by_number(self):
+        self.assertEqual(title_key("诗篇23（因祢与我同在）"), title_key("詩篇 23 4:35"))
+        self.assertNotEqual(title_key("诗篇23"), title_key("詩篇139"))
+
     def test_titles_without_chinese(self):
         self.assertEqual(title_key("In Christ Alone"), title_key("in christ alone "))
         self.assertTrue(title_key("(Noel)"))
